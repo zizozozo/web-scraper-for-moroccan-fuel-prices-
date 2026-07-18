@@ -1,0 +1,105 @@
+import os
+import requests
+from bs4 import BeautifulSoup
+import pandas as pd
+from datetime import datetime
+from io import StringIO  # Imported StringIO to resolve parsing issues
+import matplotlib.pyplot as plt
+import numpy as np 
+
+# 1. Target URL & Request Configurations
+url = "https://www.plancomptable.ma/prix-carburant-maroc/"
+headers = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+}
+
+print("1. Establishing connection to the target server...")
+
+try:
+    # 2. HTTP Request - Fetching Remote HTML Content
+    response = requests.get(url, headers=headers, timeout=10)
+    
+    if response.status_code == 200:
+        print("2. HTML payload successfully received! Extracting DOM elements...")
+        soup = BeautifulSoup(response.text, "html.parser")
+        
+        # 3. HTML Table Extraction
+        # StringIO wraps the raw HTML string into a virtual file stream for Pandas compatibility
+        virtual_html_stream = StringIO(response.text)
+        extracted_tables = pd.read_html(virtual_html_stream)
+        
+        if extracted_tables:
+            # Isolating the primary target table found on the page
+            df = extracted_tables[0]
+            
+            print("\n--- Raw Extracted Data Snapshot ---")
+            print(df.head()) # Verifying initial dataframe structure
+            
+            # 4. Data Sanitization & Standardization
+            # Enforcing explicit column normalization based on site structure
+            df.columns = ['City', 'Diesel_Price', 'Unleaded_Price']
+            df['City'] = df['City'].astype(str).str.split('/').str[0].str.strip()
+            
+            # Data Cleaning Pipeline: Stripping "DH", "L", forward slashes, spaces, and handling commas
+            for col in ['Diesel_Price', 'Unleaded_Price']:
+                df[col] = df[col].astype(str).str.replace('DH', '', case=False)
+                df[col] = df[col].str.replace('L', '', case=False)
+                df[col] = df[col].str.replace('/', '', case=False)
+                df[col] = df[col].str.replace(',', '.')
+                df[col] = df[col].str.strip()
+                
+                # Casting strings to floating-point numeric types
+                df[col] = pd.to_numeric(df[col], errors='coerce')
+            
+            # Appending an extraction timestamp for automated tracking pipelines
+            df['Extraction_Date'] = datetime.now().strftime('%Y-%m-%d')
+            
+            print("\n--- Sanitized Dataframe ---")
+            print(df)
+            
+            # 5. Serialization to CSV
+            df.to_csv("fuel_prices_morocco.csv", index=False, encoding='utf-8')
+            print("\n🎉 SUCCESS! Sanitized dataset successfully saved to 'fuel_prices_morocco.csv'.")
+            
+        else:
+            print("Error: No tabular data blocks detected on the page structure.")
+            
+    else:
+        print(f"Network error: Server unreachable. HTTP Status Code: {response.status_code}")
+
+except Exception as e:
+    print(f"An exception occurred during the execution pipeline: {e}")
+
+# 6. High-Precision Comparative Analytical Visualization
+
+# Instantiating the figure object
+plt.figure(figsize=(12, 6))
+            
+# Plotting the categorical bar chart
+plt.bar(df['City'], df['Diesel_Price'], color='teal', width=0.5)
+            
+# --- High-Resolution Y-Axis Scaling Configuration (0.1 Steps) ---
+# Locating extreme localized boundaries to optimize scale boundaries
+y_min = float(df['Diesel_Price'].min())
+y_max = float(df['Diesel_Price'].max())
+            
+# Generating intervals from (min - 0.2) to (max + 0.2) using a strict step threshold of 0.1
+ticks = np.arange(y_min - 0.2, y_max + 0.2, 0.1)
+plt.yticks(ticks)
+            
+# Tightening limits to visually isolate the 0.1 DH/L structural variances
+plt.ylim(y_min - 0.2, y_max + 0.2)
+# ----------------------------------------------------------------
+
+# Plot Aesthetics & Labels
+plt.title("Diesel Price Distribution by City in Morocco (0.1 DH/L Interval Zoom)", fontsize=12, fontweight='bold')
+plt.ylabel("Price (DH/L)", fontsize=10)
+plt.xlabel("City", fontsize=10)
+plt.xticks(rotation=45)
+plt.grid(axis='y', linestyle='--', alpha=0.5) # Horizontal grid lines for fine reading accuracy
+            
+plt.tight_layout()
+            
+# Exporting visualization asset
+plt.savefig("prix_carburant_maroc.png")
+print("📊 High-precision chart 'prix_carburant_maroc.png' generated and saved successfully!")
